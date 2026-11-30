@@ -69,6 +69,7 @@ description: 通用文件/二进制分诊——先判定容器、架构、工具
 | Deno `compile` | 嵌入的**虚拟文件系统** | Deno 运行时前缀 | 抽出其中的文件，兼容的 JS 交 `js-reverse`；不要靠擅自运行可执行文件来「倒出」文件树（运行须另有授权） |
 | .NET NativeAOT | 就是这份原生机器码（PE/ELF/Mach-O） | 不是普通托管程序集 | 普通 CIL 反编译器还原不了方法体；转入 `binary-reverse`，元数据恢复能力有限，还原结果不是原始 C# 源码 |
 | Go 二进制 | 仍是这份原生映像 | — | 先看 buildinfo / 模块元数据（本机有 `go` 就可用 `go version -m`）；**没有元数据不能证明它不是 Go**。然后按原生路径进入 `binary-reverse` |
+| 普通 .NET 托管程序集（非 NativeAOT） | 程序集本身（PE/DLL，含 `BSJB` 等托管元数据） | — | 不要当原生深挖。有 `ilspycmd` 时按 `binary-reverse` 的托管路径静态反编译；没有则 `TBD (tool-missing)` |
 
 识别依据只写 `observed:`（段名、归档魔术、清单、工具输出）。工具缺失则记录 `TBD (tool-missing)`，不编造「已经抽出应用层」。
 
@@ -85,6 +86,8 @@ description: 通用文件/二进制分诊——先判定容器、架构、工具
 - 找编译器指纹：栈保护符号、CFI 标记、异常/panic 机制、mangling 风格、构建元数据段（`.comment`、buildinfo、PDB 路径、版本串）。
 - 判运行时：libc 版本、托管运行时版本、解释器版本。
 - 只做**家族级**判定（GCC/Clang/MSVC/Rust/Go/…），版本号能取则取，取不到写 `TBD`。
+- Rust：本机有 `rust-audit-info` 时可对二进制抽 `.dep-v0` 依赖 JSON（见 `binary-reverse`）。字符串中的 `/rustc/<40 位十六进制>/` 是 rustc 提交哈希，不是 semver。没有这些线索不能否定它是 Rust。
+- 普通 .NET 托管程序集与 NativeAOT 的分流见上表与 `binary-reverse`。
 
 > 出口条件：`Toolchain:` 与 `Runtime:` 有值或明确 `TBD (unverified)`。
 

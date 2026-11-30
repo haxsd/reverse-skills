@@ -60,14 +60,53 @@ Get-FileHash $env:APK -Algorithm SHA256
 
 | Framework | 强特征 | 动作 |
 |---|---|---|
-| Flutter | `libflutter.so`, `libapp.so`, `flutter_assets/` | STOP → 换 Flutter/Dart 轨道 |
-| React Native | `libhermes.so`, `index.android.bundle` | STOP → JS bundle 轨道 |
+| Flutter | `libflutter.so`, `libapp.so`, `flutter_assets/` | STOP 本模块 Java 流水线；对 `libapp.so` 做下方 snapshot hash（静态） |
+| React Native | `libhermes.so`, `index.android.bundle` | bundle 是 JS 文本则转 `js-reverse`；是 Hermes 字节码则走下方 `hbcdump` |
 | Cordova/Capacitor | `assets/www/`, `cordova.js` | STOP → WebView/hybrid |
-| Xamarin/MAUI | `assemblies/*.dll`, `libmonodroid.so` | STOP → .NET |
+| Xamarin/MAUI | `assemblies/*.dll`, `libmonodroid.so` | STOP 本流水线；抽出程序集后按 `binary-reverse` 的托管路径（`ilspycmd`） |
 | Unity | `libunity.so`, `libil2cpp.so` | STOP → 游戏引擎轨道 |
 | 纯 Java/Kotlin（可含 JNI） | `classes*.dex`，无上述壳层 | **继续本流水线**；记录 `.so` 供后续 JNI 备注 |
 
 把判定与证据写入 `step0/fingerprint.md`（标签 `observed:`）。
+
+### 指纹后的静态下一步
+
+仍不走本模块的 Java 反编译流水线。只做本地只读；缺工具写 `TBD (tool-missing)`，不编造。运行、附加、Frida 须另有授权。
+
+**Flutter / Dart AOT（`libapp.so`）**
+
+依据 [dart-lang/sdk](https://github.com/dart-lang/sdk) `runtime/vm/snapshot.h`：snapshot 头是 int32 魔数 `0xdcdcf5f5`（小端字节 `F5 F5 DC DC`），后接 int64 length、int64 kind，头长 `kHeaderSize` = 20。`SnapshotHeaderReader` 从偏移 20 读取 `Version::SnapshotString()`，即 `tools/make_version.py` 对 `VM_SNAPSHOT_FILES` 做 MD5 得到的 **32 个 ASCII 十六进制字符**（snapshot 格式哈希）。若干 Dart 发行版可能共用同一哈希，不要把它写成唯一的 Dart/Flutter 版本号。可与 `libflutter.so` 里能直接读到的版本字符串交叉核对（`observed:`）。社区里的哈希→版本对照表不是官方源，引用时标明出处。
+
+在 `libapp.so` 里搜索该魔数（snapshot 嵌在 ELF 中，不是文件开头）。多处命中则全部记录。符号名因工具链而异（旧的 `_kDartVmSnapshotData`、较新的 `_kDartSnapshotData`），不要只认一个。
+
+```bash
+python3 - "$LIBAPP" <<'PY'
+import pathlib, re, sys
+data = pathlib.Path(sys.argv[1]).read_bytes()
+magic, hits, i = bytes.fromhex("f5f5dcdc"), [], 0
+while True:
+    j = data.find(magic, i)
+    if j < 0:
+        break
+    h = data[j + 20 : j + 52]
+    if re.fullmatch(rb"[0-9a-fA-F]{32}", h):
+        hits.append((j, h.decode()))
+    i = j + 1
+print(hits if hits else "no snapshot hash found")
+PY
+```
+
+**Hermes 字节码（常见于 `index.android.bundle`）**
+
+依据 [facebook/hermes](https://github.com/facebook/hermes) `include/hermes/BCGen/HBC/BytecodeFileFormat.h`：执行形态的 8 字节魔数是小端 `uint64` `0x1F1903C103BC1FC6`（字节 `C6 1F BC 03 C1 03 19 1F`），偏移 8 起是 `uint32` bytecode version。无此魔数且内容是 JS 文本，转 `js-reverse`。官方反汇编器是同版本的 `hbcdump`（文档 [BuildingAndRunning.md](https://github.com/facebook/hermes/blob/main/doc/BuildingAndRunning.md)）；官方不保证跨版本，版本不符会报 `Wrong bytecode version`。这是字节码反汇编，不是还原 JS 源码。
+
+```bash
+python3 -c 'import pathlib,struct,sys; b=pathlib.Path(sys.argv[1]).read_bytes(); m=bytes.fromhex("c61fbc03c103191f"); print(("hermes version %s" % struct.unpack_from("<I", b, 8)[0]) if b[:8]==m else "not hermes magic")' "$BUNDLE"
+# 确认是 Hermes 字节码后再反汇编：
+hbcdump --objdump-disassemble -c "disassemble;quit" -out="$OUT/hermes-dis.txt" "$BUNDLE"
+```
+
+参数格式取自 Hermes 维护者在 [issue #1110](https://github.com/facebook/hermes/issues/1110) 的示例（`--objdump-disassemble`、`-c`、`-out` 与当前 `tools/hbcdump/hbcdump.cpp` 一致）。没有匹配版本的 `hbcdump` 时，只记录魔数与 version，不编造反汇编。
 
 ## Phase 1 — 依赖
 
@@ -152,6 +191,7 @@ jadx -d work\<case>\android\step2\jadx-out --deobf $env:APK
 |---|---|---|
 | `jadx` | `file`/哈希/`unzip -l`/strings 级指纹 | 伪称已反编译 |
 | `apktool` | 仅 jadx 资源树 | 编造 smali 路径 |
+| `hbcdump`（Hermes 轨道） | 记录 8 字节魔数与 version | 编造反汇编或 JS 源码 |
 | `adb`/`frida` | 纯静态 | 假装已动态验证 |
 
 ## Attribution

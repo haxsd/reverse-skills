@@ -65,6 +65,35 @@ work/<case>/binary/
 | .NET NativeAOT | 「按普通托管程序集打开」这条路 | 映像里的**原生机器码** | 普通 CIL 反编译器还原不了方法体；元数据恢复有限，还原的类型/伪代码不是原始 C# 源码。按本模块原生路径推进 |
 | Go 二进制 | — | 仍是这份原生映像 | 先读 buildinfo / 模块元数据（有 `go` 可用 `go version -m`）。**元数据缺失不能证明它不是 Go**，只能记「未观察到 buildinfo」。随后按常规原生分析 |
 
+### 0.2 Rust 依赖与 rustc 提交（静态）
+
+若二进制由 [`cargo auditable`](https://github.com/rust-secure-code/cargo-auditable) 嵌入了依赖信息，段名是 `.dep-v0`（Mach-O 位于 `__DATA` 段，见其 [PARSING.md](https://github.com/rust-secure-code/cargo-auditable/blob/master/PARSING.md)）。官方提取工具是 `rust-audit-info`（跨平台，输出解压后的 JSON，离线只读）：
+
+```bash
+rust-audit-info "$BIN"
+```
+
+没有该段或没有该工具，记 `TBD` 或 `TBD (tool-missing)`，**不能**据此断言「不是 Rust」。`cargo audit bin` 会查漏洞库，通常需要联网，只在已授权且确实要做漏洞审计时再用；它不是读依赖列表的必经步骤。
+
+字符串里出现 `/rustc/<40 位十六进制>/` 时，那是 rustc 对 sysroot 的[官方路径重映射](https://doc.rust-lang.org/stable/rustc/remap-source-paths.html)留下的 **rustc 提交哈希**，不是发行版号（semver）。没有这些字符串也不能否定它是 Rust。
+
+### 0.3 普通 .NET 托管程序集（非 NativeAOT）
+
+`file` 提示 Mono/.NET，或 PE 含 `BSJB` 元数据，且不是 NativeAOT 时：用 ILSpy 官方 CLI [`ilspycmd`](https://github.com/icsharpcode/ILSpy/blob/master/ICSharpCode.ILSpyCmd/README.md) 做静态反编译。`-p`/`--project` 必须同时给 `-o`/`--outputdir`。还原出的 C# 不是原始源码。NativeAOT 仍走本模块原生路径，不要对它跑 `ilspycmd` 指望方法体。
+
+```bash
+command -v ilspycmd && mkdir -p "$OUT/ilspy" && ilspycmd -p -o "$OUT/ilspy" -- "$ASM"
+```
+
+```powershell
+if (Get-Command ilspycmd -ErrorAction SilentlyContinue) {
+  New-Item -ItemType Directory -Force -Path "$env:OUT\ilspy" | Out-Null
+  ilspycmd -p -o "$env:OUT\ilspy" -- "$env:ASM"
+}
+```
+
+未安装时说明来源（`dotnet tool install --global ilspycmd`，需较新的 .NET SDK；以官方 README 为准），不要假装已反编译。
+
 写入 `step0/format.md`（可粘贴 triage 摘要 + 哈希 + App layer）。
 
 ## Phase 1 — 字符串与导入/导出面
@@ -118,6 +147,8 @@ Get-FileHash $env:BIN -Algorithm SHA256
 | 无 r2/ghidra/ida | `objdump -d` 入口附近 + strings/导入结论 | 声称「完整反编译」 |
 | 无任何反汇编器 | 头字段 + strings + 导入（若可读） | 编造指令序列 |
 | 仅有 GUI 无 headless | 说明需人工在 GUI 完成的步骤清单 | 假装已在 CI 里跑完 |
+| 无 `rust-audit-info` | 可记录是否存在 `.dep-v0` 段 | 编造 crate 版本列表 |
+| 无 `ilspycmd`（托管程序集） | 只做文件类型与元数据存在性判断 | 编造 C# 方法体 |
 
 ## Phase 3 — 反汇编工作流
 
@@ -157,6 +188,8 @@ Get-FileHash $env:BIN -Algorithm SHA256
 | .NET/PE 当原生深挖 | 先区分普通托管程序集与 NativeAOT；前者转托管工具链，后者按原生路径并写明元数据限制 |
 | 把 PyInstaller/Bun/Deno 的运行时前缀当成产品 | 先回到应用层（CArchive / 模块图 / 嵌入式虚拟文件系统） |
 | 没看到 Go buildinfo 就断言「不是 Go」 | 记「未观察到元数据」，不能当成否定证明 |
+| 没有 `.dep-v0` 或 `/rustc/<hash>/` 就断言「不是 Rust」 | 同样只记「未观察到元数据」 |
+| 对 NativeAOT 跑 `ilspycmd` 并当成已还原方法体 | 先区分普通托管程序集与 NativeAOT |
 | 把静态反编译写成已观察到的运行行为 | 运行/附加须另有授权，并单独取证 |
 
 ## 与其它模块

@@ -56,6 +56,8 @@ work/<case>/js/
 | JSVMP / 自定义字节码 | 大 switch 分发、opcode 表、解释器循环 | STOP 本流水线深度；记录证据，另开 VMP 轨道（本批不深挖） |
 | 页面内联 + 多 chunk | HTML 引用多个 script | 先建依赖图，再定主链 |
 | 桌面 Electron / ASAR | `app.asar`、`app.asar.unpacked`、已解出的 `app/` 树，或安装目录 `Resources/app.asar` | 先走下方「桌面 Electron / ASAR」路线，再按抽出的 JS 分档 |
+| Hermes 字节码 | 文件头 8 字节为 `C6 1F BC 03 C1 03 19 1F`（常见于 RN 的 `index.android.bundle`） | 不要当 JS 文本做美化/AST。静态下一步见 `android-apk` 的 `hbcdump` 路线（官方反汇编器，须匹配 bytecode version）。本流水线只处理可读 JS |
+| bytenode / V8 字节码 | `.jsc`，或明确由 [bytenode](https://github.com/bytenode/bytenode) 编译 | 不是加密源码，也不是 JS 文本。官方说明已去掉格式、注释和局部变量名；字节码绑定编译时的 Node/V8 版本。本模块美化/AST 流水线不处理它。静态可做 `strings`；不要把第三方反编译输出当成原始源码。运行 `.jsc` 须另有执行授权 |
 
 ### 0.1-b 桌面 Electron / ASAR
 
@@ -161,11 +163,12 @@ L4 → 识别后 STOP，列证据，不假装已还原
 | 未查熔断就反复加 `--inspect` | 先看 `EnableNodeCliInspectArguments`；关掉则该开关无效 |
 | 把静态阅读写成「已观察到运行时行为」 | 运行/附加须另有授权，并单独取证 |
 | 有完整源码仓却先拆安装包 | 问题若不针对发运产物，先读源码 |
+| 把 `.jsc` / Hermes bundle 当 JS 源码美化 | 先看文件头与扩展名；字节码走对应静态路线，不假装已还原源码 |
 
 ## 与其它模块
 
 - 未知文件先 `triage`；确认是 JS/bundle，或已定位到 Electron/ASAR 应用层，再进本模块。
-- APK 内 `index.android.bundle` / Hermes：Android 指纹后可转来，但 Hermes 字节码需另轨（本批只处理可读 JS 文本）。
+- APK 内 `index.android.bundle`：先看是否为 Hermes 字节码（见上表与 `android-apk` 的 `hbcdump` 路线）。是 JS 文本才走本模块；Hermes 字节码不在本流水线还原。
 - 原生 `.so` / PE 内嵌脚本：脚本走本模块，原生壳走 `binary-reverse`。
 - 从 PyInstaller 抽出的前端资源、或从 Bun `--compile` / Deno `compile` 抽出的 JS 模块，也走本模块。
 - 大任务维护 `work/<case>/questions.md`；有界检索的否定结论不得写成「不存在」。
