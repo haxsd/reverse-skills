@@ -41,10 +41,10 @@ ACT 前必须在分析项目下落地 `work/<case>/scope.md`。无 scope → 只
 
 ## 预设
 
-- `offline-sample`：本地文件静态分析 → `auth.status=granted`，`basis=own_system`，`network_profile.mode=offline`，样本路径进入 `in_scope.assets`。默认活动仍是静态检查与报告。
+- `offline-sample`：本地文件静态分析 → `auth.status=granted`，`basis=own_system`，`network_profile.mode=offline`，样本路径进入 `in_scope.assets`。默认活动为 `[static_inspect, report]`（仅静态检查与报告）。
 - `ctf-public`：公开 CTF → `granted` + 题目 URL/文件；仍禁止越界攻击他人设施。
 
-`-Force` 不能把 `pending`/`denied` 变成可 ACT。
+`-Force` 不能把 `pending`/`denied` 变成可 ACT。`case-init` 重跑时默认保留已有 `scope.md` 不覆盖（仅显式 `--overwrite-scope` / `-OverwriteScope` 时重写），并创建 `work/<case>/timeline/timeline.md` 时间线模板（已存在则保留）。
 
 ## 授权粒度（不削弱硬门）
 

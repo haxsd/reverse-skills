@@ -2,8 +2,9 @@
 # Single source of truth: edit here only; bash (grep -Ei) and pwsh (-match, case-insensitive) read the same file.
 # Format: PRIMARY<TAB>REASON<TAB>REGEX  — first matching line wins; no match → skills/triage/ (default).
 # Priority: android > js (incl. Electron/ASAR) > packaged runtime → triage first > binary > default triage
-# Keep regex to the common subset of GNU ERE and .NET (alternation, \b, \s, ?, escaped dots). No REA tool-name routing.
-skills/android-apk/	Android/APK keywords in hint	apk|xapk|aar|android|jadx|smali|manifest|retrofit|okhttp|安卓|反编译apk
-skills/js-reverse/	JS/deobfuscation/signing or desktop Electron/ASAR keywords in hint	javascript|\bjs\b|webpack|obfuscator|sourcemap|解混淆|前端签名|加密参数|js逆向|deobfuscat|\bbundle\b|bundle\.js|\.mjs|electron|\basar\b|app\.asar
-skills/triage/	packaged runtime (PyInstaller/Bun/Deno): 先找真正应用层, then js-reverse or binary-reverse	pyinstaller|carchive|bun\s+--?compile|deno\s+compile
-skills/binary-reverse/	native binary deep-analysis keywords in hint	ghidra|\bida\b|radare|rizin|反汇编|反编译|binary-reverse|\belf\b|mach-o|macho|\bpe\b|\.so\b|\.dll\b|\.exe\b|原生二进制|nativeaot|\bgo\s*binary|\bgo\s*二进制|buildinfo
+# Keep regex to the POSIX ERE ∩ .NET common subset (alternation, (^|[^a-z0-9_])...([^a-z0-9_]|$), [ \t]+, ?, escaped dots).
+# Do NOT use \b, \s, or PCRE lookarounds — macOS BSD grep -E does not support them. No REA tool-name routing.
+skills/android-apk/	Android/APK/Flutter/Hermes keywords in hint	apk|xapk|aar|android|jadx|smali|androidmanifest|retrofit|okhttp|flutter|libapp\.so|hermes|hbcdump|安卓|反编译apk
+skills/js-reverse/	JS/deobfuscation/signing, Electron/ASAR, or bytenode keywords in hint	javascript|(^|[^a-z0-9_])js([^a-z0-9_]|$)|webpack|obfuscator|sourcemap|解混淆|前端签名|加密参数|js逆向|deobfuscat|(^|[^a-z0-9_])bundle([^a-z0-9_]|$)|bundle\.js|\.mjs|electron|(^|[^a-z0-9_])asar([^a-z0-9_]|$)|app\.asar|bytenode|\.jsc([^a-z0-9_]|$)
+skills/triage/	packaged runtime or WASM (PyInstaller/Bun/Deno/WASM): 先找真正应用层, then js-reverse or binary-reverse	pyinstaller|carchive|bun[ \t]+--?compile|deno[ \t]+compile|(^|[^a-z0-9_])wasm([^a-z0-9_]|$)
+skills/binary-reverse/	native binary or managed .NET deep-analysis keywords in hint	ghidra|(^|[^a-z0-9_])ida([^a-z0-9_]|$)|radare|rizin|反汇编|反编译|binary-reverse|(^|[^a-z0-9_])elf([^a-z0-9_]|$)|mach-o|macho|(^|[^a-z0-9_])pe([^a-z0-9_]|$)|\.so([^a-z0-9_]|$)|\.dll([^a-z0-9_]|$)|\.exe([^a-z0-9_]|$)|原生二进制|nativeaot|ilspy|ilspycmd|rust-audit-info|(^|[^a-z0-9_])\.net([^a-z0-9_]|$)|(^|[^a-z0-9_])dotnet([^a-z0-9_]|$)|(^|[^a-z0-9_])go[ \t]*binary|(^|[^a-z0-9_])go[ \t]*二进制|buildinfo

@@ -35,6 +35,9 @@ route_from_hint() {
     return 2
   fi
   while IFS=$'\t' read -r primary reason re || [[ -n "$primary" ]]; do
+    primary="${primary%$'\r'}"
+    reason="${reason%$'\r'}"
+    re="${re%$'\r'}"
     [[ -z "$primary" || "$primary" == \#* || -z "$re" ]] && continue
     if printf '%s' "$hint_lc" | grep -Eqi -e "$re"; then
       printf '%s\t%s\n' "$primary" "$reason"

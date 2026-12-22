@@ -1,4 +1,4 @@
-# Thin master-route for haxsd/reverse-skills — bash ↔ pwsh aligned
+﻿# Thin master-route for haxsd/reverse-skills — bash ↔ pwsh aligned
 [CmdletBinding()]
 param(
   [Parameter(Position = 0)]

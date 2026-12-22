@@ -36,6 +36,9 @@ route_from_hint() {
     return 2
   fi
   while IFS=$'\t' read -r primary reason re || [[ -n "$primary" ]]; do
+    primary="${primary%$'\r'}"
+    reason="${reason%$'\r'}"
+    re="${re%$'\r'}"
     [[ -z "$primary" || "$primary" == \#* || -z "$re" ]] && continue
     if printf '%s' "$hint_lc" | grep -Eqi -e "$re"; then
       printf '%s\t%s\n' "$primary" "$reason"
@@ -46,7 +49,7 @@ route_from_hint() {
 }
 
 HINT="" CASE_NAME="" PRESET="" SAMPLE="" PROJECT_ROOT=""
-AUTH_STATUS="pending" AUTH_BASIS="unknown" NETWORK="lab_only" EVIDENCE=""
+AUTH_STATUS="pending" AUTH_BASIS="unknown" NETWORK="lab_only" EVIDENCE="" OVERWRITE_SCOPE=false
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --hint|-Hint) HINT="${2:-}"; shift 2 ;;
@@ -58,8 +61,9 @@ while [[ $# -gt 0 ]]; do
     --network-profile|-NetworkProfile) NETWORK="${2:-}"; shift 2 ;;
     --auth-basis|-AuthBasis) AUTH_BASIS="${2:-}"; shift 2 ;;
     --evidence-of-auth|-EvidenceOfAuth) EVIDENCE="${2:-}"; shift 2 ;;
+    --overwrite-scope|-OverwriteScope) OVERWRITE_SCOPE=true; shift ;;
     -h|--help)
-      echo "Usage: case-init.sh --hint TEXT --case-name NAME [--preset offline-sample --sample FILE]"
+      echo "Usage: case-init.sh --hint TEXT --case-name NAME [--preset offline-sample --sample FILE] [--overwrite-scope]"
       echo "Env: REVERSE_SKILL_ROOT (optional)"
       exit 0 ;;
     *) echo "ERROR: Unknown arg: $1" >&2; exit 2 ;;
@@ -120,38 +124,54 @@ TS=$(date -Iseconds 2>/dev/null || date -u +"%Y-%m-%dT%H:%M:%SZ")
 ASSETS=""
 [[ -n "$SAMPLE" ]] && ASSETS="- $SAMPLE"
 
-# LF-only scope.md for cross-platform agents
-{
-  printf '%s\n' "# Case Scope" ""
-  printf '%s\n' "## meta"
-  printf '%s\n' "- case_id: $CASE_NAME"
-  printf '%s\n' "- created: $TS"
-  printf '%s\n' "- primary_skill: $PRIMARY"
-  printf '%s\n' "- project_root: $PROJECT_ROOT"
-  printf '%s\n' "- skill_root: $ROOT"
-  printf '%s\n' "- hint: $HINT" ""
-  printf '%s\n' "## auth"
-  printf '%s\n' "- status: $AUTH_STATUS"
-  printf '%s\n' "- basis: $AUTH_BASIS"
-  printf '%s\n' "- evidence_of_auth: $EVIDENCE"
-  printf '%s\n' "- MUST NOT proceed if status != granted"
-  printf '%s\n' "- 检查≠运行/抓包/附加/碰设备账号：获准检查样本不等于获准运行、抓网络、附加进程或触碰设备/账号；这些动作须单独写进 in_scope.activities（离开本地文件还需非 offline 的 network_profile）" ""
-  printf '%s\n' "## in_scope"
-  printf '%s\n' "- assets:"
-  if [[ -n "$ASSETS" ]]; then printf '%s\n' "$ASSETS"; fi
-  printf '%s\n' "- surfaces: []"
-  printf '%s\n' "- activities: [reverse, report]" ""
-  printf '%s\n' "## out_of_scope"
-  printf '%s\n' "- assets: []"
-  printf '%s\n' "- activities: [unauthorized_scan, credential_theft, persistence, edr_bypass]" ""
-  printf '%s\n' "## network_profile"
-  printf '%s\n' "- mode: $NETWORK"
-  printf '%s\n' "- notes: offline = static local only" ""
-  printf '%s\n' "## deliverables"
-  printf '%s\n' "- report: true"
-  printf '%s\n' "- timeline: true"
-  printf '%s\n' "- questions: true"
-} > "$CASE_DIR/scope.md"
+SCOPE_PATH="$CASE_DIR/scope.md"
+SCOPE_PRESERVED=false
+if [[ -f "$SCOPE_PATH" && "$OVERWRITE_SCOPE" != true ]]; then
+  SCOPE_PRESERVED=true
+  EXISTING_STATUS="$(awk '
+    /^##[[:space:]]+/ { in_auth = ($0 ~ /^##[[:space:]]+auth[[:space:]]*$/); next }
+    in_auth && /^[[:space:]]*[-*]?[[:space:]]*status:[[:space:]]*/ {
+      sub(/^[[:space:]]*[-*]?[[:space:]]*status:[[:space:]]*/, "")
+      sub(/[[:space:]\r]*$/, "")
+      print
+      exit
+    }
+  ' "$SCOPE_PATH")"
+  AUTH_STATUS="${EXISTING_STATUS:-unknown}"
+else
+  # LF-only scope.md for cross-platform agents
+  {
+    printf '%s\n' "# Case Scope" ""
+    printf '%s\n' "## meta"
+    printf '%s\n' "- case_id: $CASE_NAME"
+    printf '%s\n' "- created: $TS"
+    printf '%s\n' "- primary_skill: $PRIMARY"
+    printf '%s\n' "- project_root: $PROJECT_ROOT"
+    printf '%s\n' "- skill_root: $ROOT"
+    printf '%s\n' "- hint: $HINT" ""
+    printf '%s\n' "## auth"
+    printf '%s\n' "- status: $AUTH_STATUS"
+    printf '%s\n' "- basis: $AUTH_BASIS"
+    printf '%s\n' "- evidence_of_auth: $EVIDENCE"
+    printf '%s\n' "- MUST NOT proceed if status != granted"
+    printf '%s\n' "- 检查≠运行/抓包/附加/碰设备账号：获准检查样本不等于获准运行、抓网络、附加进程或触碰设备/账号；这些动作须单独写进 in_scope.activities（离开本地文件还需非 offline 的 network_profile）" ""
+    printf '%s\n' "## in_scope"
+    printf '%s\n' "- assets:"
+    if [[ -n "$ASSETS" ]]; then printf '%s\n' "$ASSETS"; fi
+    printf '%s\n' "- surfaces: []"
+    printf '%s\n' "- activities: [static_inspect, report]" ""
+    printf '%s\n' "## out_of_scope"
+    printf '%s\n' "- assets: []"
+    printf '%s\n' "- activities: [unauthorized_scan, credential_theft, persistence, edr_bypass]" ""
+    printf '%s\n' "## network_profile"
+    printf '%s\n' "- mode: $NETWORK"
+    printf '%s\n' "- notes: offline = static local only" ""
+    printf '%s\n' "## deliverables"
+    printf '%s\n' "- report: true"
+    printf '%s\n' "- timeline: true"
+    printf '%s\n' "- questions: true"
+  } > "$SCOPE_PATH"
+fi
 
 # questions.md template (kept if it already exists — it holds case work)
 if [[ ! -f "$CASE_DIR/questions.md" ]]; then
@@ -173,11 +193,25 @@ if [[ ! -f "$CASE_DIR/questions.md" ]]; then
   } > "$CASE_DIR/questions.md"
 fi
 
+# timeline.md template (kept if it already exists — it holds chronological evidence)
+TIMELINE_PATH="$CASE_DIR/timeline/timeline.md"
+if [[ ! -f "$TIMELINE_PATH" ]]; then
+  {
+    printf '%s\n' '# Timeline'
+    printf '%s\n' ""
+    printf '%s\n' '<!--'
+    printf '%s\n' '按时间顺序追加分析动作与产物引用，示例：'
+    printf '%s\n' '- <ISO-8601> | <phase> | <action> | <artifact/evidence>'
+    printf '%s\n' '-->'
+  } > "$TIMELINE_PATH"
+fi
+
 READY=false
 [[ "$AUTH_STATUS" == "granted" ]] && READY=true
 printf 'ROOT=%s\n' "$ROOT"
 printf 'PRIMARY=%s\n' "$PRIMARY"
 printf 'CASE_DIR=%s\n' "$CASE_DIR"
+[[ "$SCOPE_PRESERVED" == true ]] && printf 'SCOPE_PRESERVED=true\n'
 printf 'auth.status=%s\n' "$AUTH_STATUS"
 printf 'ready_for_act=%s\n' "$READY"
 if [[ "$READY" != true ]]; then

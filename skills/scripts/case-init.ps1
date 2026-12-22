@@ -1,4 +1,4 @@
-# Thin case-init for haxsd/reverse-skills — auth gate aware; bash ↔ pwsh aligned
+﻿# Thin case-init for haxsd/reverse-skills — auth gate aware; bash ↔ pwsh aligned
 [CmdletBinding()]
 param(
   [Parameter(Mandatory = $false)][string]$Hint,
@@ -9,7 +9,8 @@ param(
   [switch]$AuthGranted,
   [string]$NetworkProfile = "lab_only",
   [string]$AuthBasis = "unknown",
-  [string]$EvidenceOfAuth = ""
+  [string]$EvidenceOfAuth = "",
+  [switch]$OverwriteScope
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,51 +130,71 @@ New-Item -ItemType Directory -Force -Path (Join-Path $caseDir "timeline") | Out-
 $ts = Get-Date -Format o
 $assetLine = if ($samplePath) { "- $samplePath" } else { "" }
 
+$scopePath = Join-Path $caseDir "scope.md"
+$scopePreserved = $false
+if ((Test-Path -LiteralPath $scopePath -PathType Leaf) -and -not $OverwriteScope) {
+  $scopePreserved = $true
+  $inAuth = $false
+  $existingStatus = ""
+  foreach ($line in [IO.File]::ReadAllLines($scopePath, [Text.Encoding]::UTF8)) {
+    if ($line -match '^##\s+(.*)$') {
+      $inAuth = ($Matches[1].Trim().ToLowerInvariant() -eq 'auth')
+      continue
+    }
+    if ($inAuth -and $line -match '^\s*[-*]?\s*status:\s*([A-Za-z_-]+)') {
+      $existingStatus = $Matches[1].ToLowerInvariant()
+      break
+    }
+  }
+  $authStatus = if ($existingStatus) { $existingStatus } else { "unknown" }
+} else {
+  $nl = "`n"
+  $scope = @(
+    "# Case Scope",
+    "",
+    "## meta",
+    "- case_id: $CaseName",
+    "- created: $ts",
+    "- primary_skill: $primaryOut",
+    "- project_root: $ProjectRoot",
+    "- skill_root: $Root",
+    "- hint: $Hint",
+    "",
+    "## auth",
+    "- status: $authStatus",
+    "- basis: $basis",
+    "- evidence_of_auth: $evidence",
+    "- MUST NOT proceed if status != granted",
+    "- 检查≠运行/抓包/附加/碰设备账号：获准检查样本不等于获准运行、抓网络、附加进程或触碰设备/账号；这些动作须单独写进 in_scope.activities（离开本地文件还需非 offline 的 network_profile）",
+    "",
+    "## in_scope",
+    "- assets:"
+  ) -join $nl
+  if ($assetLine) { $scope += $nl + $assetLine }
+  $scope += $nl + (@(
+    "- surfaces: []",
+    "- activities: [static_inspect, report]",
+    "",
+    "## out_of_scope",
+    "- assets: []",
+    "- activities: [unauthorized_scan, credential_theft, persistence, edr_bypass]",
+    "",
+    "## network_profile",
+    "- mode: $network",
+    "- notes: offline = static local only",
+    "",
+    "## deliverables",
+    "- report: true",
+    "- timeline: true",
+    "- questions: true"
+  ) -join $nl)
+  # Ensure trailing newline
+  if (-not $scope.EndsWith($nl)) { $scope += $nl }
+
+  Write-Utf8NoBom -Path $scopePath -Content $scope
+}
+
 $nl = "`n"
-$scope = @(
-  "# Case Scope",
-  "",
-  "## meta",
-  "- case_id: $CaseName",
-  "- created: $ts",
-  "- primary_skill: $primaryOut",
-  "- project_root: $ProjectRoot",
-  "- skill_root: $Root",
-  "- hint: $Hint",
-  "",
-  "## auth",
-  "- status: $authStatus",
-  "- basis: $basis",
-  "- evidence_of_auth: $evidence",
-  "- MUST NOT proceed if status != granted",
-  "- 检查≠运行/抓包/附加/碰设备账号：获准检查样本不等于获准运行、抓网络、附加进程或触碰设备/账号；这些动作须单独写进 in_scope.activities（离开本地文件还需非 offline 的 network_profile）",
-  "",
-  "## in_scope",
-  "- assets:"
-) -join $nl
-if ($assetLine) { $scope += $nl + $assetLine }
-$scope += $nl + (@(
-  "- surfaces: []",
-  "- activities: [reverse, report]",
-  "",
-  "## out_of_scope",
-  "- assets: []",
-  "- activities: [unauthorized_scan, credential_theft, persistence, edr_bypass]",
-  "",
-  "## network_profile",
-  "- mode: $network",
-  "- notes: offline = static local only",
-  "",
-  "## deliverables",
-  "- report: true",
-  "- timeline: true",
-  "- questions: true"
-) -join $nl)
-# Ensure trailing newline
-if (-not $scope.EndsWith($nl)) { $scope += $nl }
-
-Write-Utf8NoBom -Path (Join-Path $caseDir "scope.md") -Content $scope
-
 # questions.md template (kept if it already exists — it holds case work)
 $questionsPath = Join-Path $caseDir "questions.md"
 if (-not (Test-Path -LiteralPath $questionsPath -PathType Leaf)) {
@@ -196,10 +217,25 @@ if (-not (Test-Path -LiteralPath $questionsPath -PathType Leaf)) {
   Write-Utf8NoBom -Path $questionsPath -Content $questions
 }
 
+# timeline.md template (kept if it already exists — it holds chronological evidence)
+$timelinePath = Join-Path (Join-Path $caseDir "timeline") "timeline.md"
+if (-not (Test-Path -LiteralPath $timelinePath -PathType Leaf)) {
+  $timeline = (@(
+    '# Timeline',
+    '',
+    '<!--',
+    '按时间顺序追加分析动作与产物引用，示例：',
+    '- <ISO-8601> | <phase> | <action> | <artifact/evidence>',
+    '-->'
+  ) -join $nl) + $nl
+  Write-Utf8NoBom -Path $timelinePath -Content $timeline
+}
+
 $ready = ($authStatus -eq "granted")
 Write-Output "ROOT=$Root"
 Write-Output "PRIMARY=$primaryOut"
 Write-Output "CASE_DIR=$caseDir"
+if ($scopePreserved) { Write-Output "SCOPE_PRESERVED=true" }
 Write-Output "auth.status=$authStatus"
 Write-Output ("ready_for_act=" + ($(if ($ready) { "true" } else { "false" })))
 if (-not $ready) {

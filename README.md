@@ -7,6 +7,18 @@
 
 与 [toolkit-map](https://github.com/haxsd/toolkit-map) 一样独立维护；[agent-skills](https://github.com/haxsd/agent-skills) 里的 `reverse-skill` 只做路由入口，链到本仓。
 
+## 三仓协作分工
+
+```text
+agent-skills (skills/reverse-skill/)  ──薄入口与 preflight──▶  reverse-skills (本仓，授权门禁/路由/方法论)
+                                                                       │
+                                                          可选只读回退查询（TOOLKIT_MAP_ROOT 或 PATH）
+                                                                       ▼
+                                                            toolkit-map (本机已验证工具绝对路径)
+```
+
+本仓保持 `link: false` 物理隔离，不挂进日常编码 Agent 的技能目录，也不强依赖 `toolkit-map` 或 `REA`。
+
 ## 安装
 
 ```bash

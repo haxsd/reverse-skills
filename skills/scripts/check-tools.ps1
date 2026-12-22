@@ -1,17 +1,30 @@
 # Wrapper: registry tool check (shared implementation: check_tools.py)
 [CmdletBinding()]
 param(
-  [string]$Skill = ""
+  [string]$Skill = "",
+  [switch]$Json
 )
 
 $ErrorActionPreference = 'Stop'
 $here = $PSScriptRoot
 if (-not $here) { $here = Split-Path -Parent $MyInvocation.MyCommand.Path }
 
-$py = Get-Command python3 -ErrorAction SilentlyContinue
-if (-not $py) { $py = Get-Command python -ErrorAction SilentlyContinue }
-if (-not $py) {
-  Write-Error "python3/python required (not found in PATH)"
+$pyPath = $null
+foreach ($name in @('python3', 'python')) {
+  $cmd = Get-Command $name -ErrorAction SilentlyContinue
+  if (-not $cmd) { continue }
+  try {
+    & $cmd.Source -c "import sys" 2>$null | Out-Null
+    if ($LASTEXITCODE -eq 0) {
+      $pyPath = $cmd.Source
+      break
+    }
+  } catch {
+    continue
+  }
+}
+if (-not $pyPath) {
+  Write-Error "python3/python required (no working interpreter found in PATH)"
   exit 2
 }
 
@@ -23,6 +36,7 @@ if (-not (Test-Path -LiteralPath $script -PathType Leaf)) {
 
 $argv = @()
 if ($Skill) { $argv += @('--skill', $Skill) }
+if ($Json) { $argv += '--json' }
 
-& $py.Source $script @argv
+& $pyPath $script @argv
 exit $LASTEXITCODE

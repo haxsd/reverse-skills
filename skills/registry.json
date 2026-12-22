@@ -42,6 +42,11 @@
       },
       "prerequisites": [
         {
+          "tool": "java",
+          "check": ["java", "-version"],
+          "optional": false
+        },
+        {
           "tool": "jadx",
           "check": ["jadx", "--version"],
           "optional": false
@@ -49,6 +54,16 @@
         {
           "tool": "apktool",
           "check": ["apktool", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "unzip",
+          "check": ["unzip", "-v"],
+          "optional": true
+        },
+        {
+          "tool": "hbcdump",
+          "check": ["hbcdump", "--help"],
           "optional": true
         }
       ],
@@ -77,6 +92,21 @@
         {
           "tool": "npx",
           "check": ["npx", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "asar",
+          "check": ["asar", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "js-beautify",
+          "check": ["js-beautify", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "prettier",
+          "check": ["prettier", "--version"],
           "optional": true
         }
       ],
@@ -113,8 +143,34 @@
           "optional": true
         },
         {
+          "tool": "llvm-objdump",
+          "check": ["llvm-objdump", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "readelf",
+          "check": ["readelf", "--version"],
+          "optional": true
+        },
+        {
           "tool": "ghidra",
-          "check": ["ghidra", "--help"],
+          "aliases": ["analyzeHeadless", "ghidraRun", "ghidra"],
+          "check_mode": "which_only",
+          "optional": true
+        },
+        {
+          "tool": "go",
+          "check": ["go", "version"],
+          "optional": true
+        },
+        {
+          "tool": "ilspycmd",
+          "check": ["ilspycmd", "--version"],
+          "optional": true
+        },
+        {
+          "tool": "rust-audit-info",
+          "check": ["rust-audit-info", "--version"],
           "optional": true
         }
       ],

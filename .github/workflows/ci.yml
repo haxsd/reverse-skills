@@ -39,3 +39,66 @@ jobs:
             exit 1
           fi
           echo "公开仓库没有内部资料 ✓"
+
+  test:
+    name: Tests (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Preflight and unit tests
+        run: |
+          python skills/scripts/preflight.py
+          python -m unittest discover -s tests -v
+
+      - name: Bash syntax and route regression (POSIX)
+        if: runner.os != 'Windows'
+        run: |
+          set -euo pipefail
+          bash --version | head -1
+          for f in skills/scripts/*.sh; do bash -n "$f"; done
+          bash skills/scripts/master-route.sh --hint "analyze AndroidManifest.xml" | grep -q "^PRIMARY=skills/android-apk/$"
+          bash skills/scripts/master-route.sh --hint "inspect PE manifest resource" | grep -q "^PRIMARY=skills/binary-reverse/$"
+          bash skills/scripts/master-route.sh --hint "flutter libapp.so snapshot" | grep -q "^PRIMARY=skills/android-apk/$"
+          bash skills/scripts/master-route.sh --hint "electron app.asar" | grep -q "^PRIMARY=skills/js-reverse/$"
+          bash skills/scripts/master-route.sh --hint "pyinstaller exe" | grep -q "^PRIMARY=skills/triage/$"
+          bash skills/scripts/master-route.sh --hint "bytenode .jsc file" | grep -q "^PRIMARY=skills/js-reverse/$"
+          echo "POSIX bash route regression ✓"
+
+      - name: Windows PowerShell 5.1 script regression
+        if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $r1 = & .\skills\scripts\master-route.ps1 -Hint "analyze AndroidManifest.xml"
+          if (-not ($r1 -match '^PRIMARY=skills/android-apk/$')) { throw "Unexpected route for AndroidManifest: $r1" }
+          $r2 = & .\skills\scripts\master-route.ps1 -Hint "inspect PE manifest resource"
+          if (-not ($r2 -match '^PRIMARY=skills/binary-reverse/$')) { throw "Unexpected route for PE manifest: $r2" }
+          $r3 = & .\skills\scripts\master-route.ps1 -Hint "flutter libapp.so snapshot"
+          if (-not ($r3 -match '^PRIMARY=skills/android-apk/$')) { throw "Unexpected route for libapp.so: $r3" }
+          $tmp = Join-Path $env:RUNNER_TEMP 'rs-ps51-smoke'
+          New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+          try {
+            $sample = Join-Path $tmp 'demo.js'
+            'console.log("ok")' | Set-Content -Path $sample -Encoding UTF8
+            $ci = & .\skills\scripts\case-init.ps1 -Hint "deobfuscate js bundle" -CaseName "ps51" -Preset offline-sample -Sample $sample -ProjectRoot $tmp
+            if (-not ($ci -match '^ready_for_act=true$')) { throw "case-init failed: $ci" }
+            & .\skills\scripts\check-tools.ps1 -Skill js-reverse | Out-Null
+            if ($LASTEXITCODE -notin @(0, 1)) { throw "check-tools unexpected exit: $LASTEXITCODE" }
+          } finally {
+            Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
+          }
+          Write-Host "Windows PowerShell 5.1 smoke ✓"

@@ -43,27 +43,27 @@ pwsh -NoProfile -File "$env:REVERSE_SKILL_ROOT\skills\scripts\check-tools.ps1" -
 python "$env:REVERSE_SKILL_ROOT\skills\case-review\scripts\review_case.py" work/<case>
 ```
 
-`check-tools` 读 `skills/registry.json`：缺**必需**工具时 exit 1 并打印 `MISSING_REQUIRED=` / `DEGRADED=true`（不 silent）；可选工具缺失只标 `DEGRADE_OPTIONAL=`。本机 PATH 上已有 `rea` / `rea-agents` 时只多打一条 `NOTE=optional REA detected …`，不算依赖、不影响退出码。
+`check-tools` 读 `skills/registry.json`：缺**必需**工具或工具退出码非零时 exit 1 并打印 `MISSING_REQUIRED=` / `DEGRADED=true`（不 silent）；可选工具缺失只标 `DEGRADE_OPTIONAL=`。若本机已配置 `TOOLKIT_MAP_ROOT` 或 PATH 上有 `toolkit-map`，会在 `PATH` 未命中时只读回退查询已验证路径。本机 PATH 上已有 `rea` / `rea-agents` 时只多打一条 `NOTE=optional REA detected …`，不算依赖、不影响退出码。
 
-下面路由表的关键词由 `skills/scripts/route-rules.tsv` 统一维护，`master-route.*` 与 `case-init.*`（bash / pwsh）共用这一份；改路由只改这个文件。`case-init` 同时生成 `work/<case>/questions.md` 模板（已存在则不覆盖），`review_case.py` 核对其中每条的状态：缺状态或仍为 `unanswered` 时警告，`--strict` 时判失败。
+下面路由表的关键词由 `skills/scripts/route-rules.tsv` 统一维护（仅使用 POSIX ERE ∩ .NET 公共子集，禁用 `\b` / `\s` 以兼容 macOS BSD `grep -E`），`master-route.*` 与 `case-init.*`（bash / pwsh）共用这一份；改路由只改这个文件。`case-init` 保护已有 `scope.md`（仅显式 `--overwrite-scope` / `-OverwriteScope` 时覆盖），同时生成 `work/<case>/questions.md` 与 `work/<case>/timeline/timeline.md` 模板（已存在则不覆盖）。`review_case.py` 会分段核对 `scope.md`（`auth.status`、`network_profile.mode`、`in_scope.assets`）、`questions.md` 状态、报告证据标签，并支持 `--verify-hashes` 与 `--check-contracts`。
 
 ## 路由表
 
 | 条件（命中任一） | PRIMARY |
 |---|---|
-| APK / XAPK / AAR / Android / jadx / smali / Manifest / Retrofit / 安卓逆向 | `skills/android-apk/` |
-| JS / JavaScript / webpack / obfuscator / sourcemap / 解混淆 / 前端签名 / 加密参数 / bundle / Electron / ASAR / `app.asar` / 桌面 Electron | `skills/js-reverse/` |
-| 明确深度原生逆向：ghidra / ida / radare / rizin / 反汇编 / 反编译 ELF\|PE\|Mach-O / 「分析这个 so/dll/exe」/ NativeAOT / Go 二进制（已确认要走原生深度） | `skills/binary-reverse/` |
-| 打包运行时、但还没找到真正应用层：PyInstaller / `bun --compile` / `deno compile` | 先 `skills/triage/`，抽出应用层后再转入 `js-reverse` 或 `binary-reverse` |
-| 未知文件类型 / 先分诊 / 仅 magic/「这是什么文件」 | `skills/triage/` |
+| APK / XAPK / AAR / Android / jadx / smali / AndroidManifest / Retrofit / OkHttp / Flutter / `libapp.so` / Hermes / `hbcdump` / 安卓逆向 | `skills/android-apk/` |
+| JS / JavaScript / webpack / obfuscator / sourcemap / 解混淆 / 前端签名 / 加密参数 / bundle / Electron / ASAR / `app.asar` / bytenode / `.jsc` | `skills/js-reverse/` |
+| 打包运行时或 WASM、但还没找到真正应用层：PyInstaller / CArchive / `bun --compile` / `deno compile` / WASM | 先 `skills/triage/`，抽出应用层后再转入 `js-reverse` 或 `binary-reverse` |
+| 明确深度原生逆向或托管 .NET：ghidra / ida / radare / rizin / 反汇编 / 反编译 ELF\|PE\|Mach-O / 「分析这个 so/dll/exe」/ NativeAOT / `ilspycmd` / `.NET` / `rust-audit-info` / Go 二进制 | `skills/binary-reverse/` |
+| 未知文件类型 / 先分诊 / 仅 magic / 「这是什么文件」 | `skills/triage/` |
 | 仅授权/建案/规则问题 | 停在 RULES + case-init，不选领域模块 |
 
 多条件同时命中时优先级：
 
-1. 明确是 Android 包文件 → `android-apk`
-2. 明确是 JS/bundle/前端参数链，或桌面 Electron/ASAR → `js-reverse`
-3. 明确是 PyInstaller / Bun `--compile` / Deno `compile` 打包体，且尚未分出应用层 → 先 `triage`（不要因为文件后缀是 `.exe`/ELF 就直接进 `binary-reverse`）
-4. 明确是已分诊后的原生二进制深度（含 .NET NativeAOT、已确认的 Go 二进制） → `binary-reverse`
+1. 明确是 Android 包文件，或 Flutter/Hermes 移动产物 → `android-apk`
+2. 明确是 JS/bundle/前端参数链、桌面 Electron/ASAR，或 bytenode `.jsc` → `js-reverse`
+3. 明确是 PyInstaller / Bun `--compile` / Deno `compile` 打包体或 WASM，且尚未分出应用层 → 先 `triage`（不要因为文件后缀是 `.exe`/ELF 就直接进 `binary-reverse`）
+4. 明确是已分诊后的原生二进制深度（含 .NET NativeAOT、普通 .NET `ilspycmd`、Rust `rust-audit-info`、已确认的 Go 二进制） → `binary-reverse`
 5. 否则先 `triage`，再按分诊结果进入领域
 
 `binary-reverse` 假定 triage 结论已有或可在开局快速复核；纯「未知blob」仍先 `triage`。
