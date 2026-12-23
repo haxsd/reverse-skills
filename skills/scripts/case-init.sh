@@ -208,12 +208,13 @@ fi
 
 READY=false
 [[ "$AUTH_STATUS" == "granted" ]] && READY=true
-printf 'ROOT=%s\n' "$ROOT"
-printf 'PRIMARY=%s\n' "$PRIMARY"
-printf 'CASE_DIR=%s\n' "$CASE_DIR"
-[[ "$SCOPE_PRESERVED" == true ]] && printf 'SCOPE_PRESERVED=true\n'
-printf 'auth.status=%s\n' "$AUTH_STATUS"
-printf 'ready_for_act=%s\n' "$READY"
+if [[ "$SCOPE_PRESERVED" == true ]]; then
+  printf 'ROOT=%s\nPRIMARY=%s\nCASE_DIR=%s\nSCOPE_PRESERVED=true\nauth.status=%s\nready_for_act=%s\n' \
+    "$ROOT" "$PRIMARY" "$CASE_DIR" "$AUTH_STATUS" "$READY"
+else
+  printf 'ROOT=%s\nPRIMARY=%s\nCASE_DIR=%s\nauth.status=%s\nready_for_act=%s\n' \
+    "$ROOT" "$PRIMARY" "$CASE_DIR" "$AUTH_STATUS" "$READY"
+fi
 if [[ "$READY" != true ]]; then
   echo "STOP: auth.status is not granted — docs/routing only until granted or offline-sample preset." >&2
   exit 0

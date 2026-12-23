@@ -78,9 +78,5 @@ if [[ ! -f "$SKILL_MD" ]]; then
   exit 2
 fi
 
-printf 'ROOT=%s\n' "$ROOT"
-printf 'PRIMARY=%s\n' "$PRIMARY"
-printf 'PRIMARY_ABS=%s\n' "$PRIMARY_ABS"
-printf 'REASON=%s\n' "$REASON"
-printf 'HINT=%s\n' "$HINT"
-printf 'NEXT=Read %s after case-init scope is ready\n' "$SKILL_MD"
+printf 'ROOT=%s\nPRIMARY=%s\nPRIMARY_ABS=%s\nREASON=%s\nHINT=%s\nNEXT=Read %s after case-init scope is ready\n' \
+  "$ROOT" "$PRIMARY" "$PRIMARY_ABS" "$REASON" "$HINT" "$SKILL_MD"

@@ -68,15 +68,24 @@ jobs:
         if: runner.os != 'Windows'
         run: |
           set -euo pipefail
-          bash --version | head -1
+          bash --version | sed -n '1p'
           for f in skills/scripts/*.sh; do bash -n "$f"; done
-          bash skills/scripts/master-route.sh --hint "analyze AndroidManifest.xml" | grep -q "^PRIMARY=skills/android-apk/$"
-          bash skills/scripts/master-route.sh --hint "inspect PE manifest resource" | grep -q "^PRIMARY=skills/binary-reverse/$"
-          bash skills/scripts/master-route.sh --hint "flutter libapp.so snapshot" | grep -q "^PRIMARY=skills/android-apk/$"
-          bash skills/scripts/master-route.sh --hint "electron app.asar" | grep -q "^PRIMARY=skills/js-reverse/$"
-          bash skills/scripts/master-route.sh --hint "pyinstaller exe" | grep -q "^PRIMARY=skills/triage/$"
-          bash skills/scripts/master-route.sh --hint "bytenode .jsc file" | grep -q "^PRIMARY=skills/js-reverse/$"
-          echo "POSIX bash route regression ✓"
+          assert_route() {
+            local hint="$1" expected="$2" out
+            out="$(bash skills/scripts/master-route.sh --hint "$hint")"
+            if ! grep -qxF "PRIMARY=$expected" <<<"$out"; then
+              echo "Unexpected route for '$hint' (expected PRIMARY=$expected):" >&2
+              printf '%s\n' "$out" >&2
+              exit 1
+            fi
+          }
+          assert_route "analyze AndroidManifest.xml" "skills/android-apk/"
+          assert_route "inspect PE manifest resource" "skills/binary-reverse/"
+          assert_route "flutter libapp.so snapshot" "skills/android-apk/"
+          assert_route "electron app.asar" "skills/js-reverse/"
+          assert_route "pyinstaller exe" "skills/triage/"
+          assert_route "bytenode .jsc file" "skills/js-reverse/"
+          echo "POSIX bash route regression OK"
 
       - name: Windows PowerShell 5.1 script regression
         if: runner.os == 'Windows'
