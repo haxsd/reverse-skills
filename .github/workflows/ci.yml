@@ -101,4 +101,4 @@ jobs:
           } finally {
             Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
           }
-          Write-Host "Windows PowerShell 5.1 smoke ✓"
+          Write-Host "Windows PowerShell 5.1 smoke OK"
